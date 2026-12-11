@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>블록 코치</title>
 <meta name="claude:search" content="블록 퍼즐 게임용 배치 추천 도우미. 보드에 깔린 장애물 칸을 눌러 표시하고, 이번에 나온 블록 3개를 모양 목록에서 고르면 어떤 순서로 어디에 놓을지 계산해 보드 위에 ①②③으로 보여 준다. 다음 턴 버튼을 누르면 놓은 결과대로 보드가 갱신된다. 블록 블라스트 솔버, 블록 퍼즐 AI 코치 같은 도구.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,6 +11,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#efeaf7,#1a1230);--pan:light-dark(#fff,#261b44);--ink:light-dark(#1c1530,#f2eeff);--mut:light-dark(#63598a,#a99fd0);--line:light-dark(#dcd3f0,#3a2d66);--e1:light-dark(#d9d0ea,#4a3a5e);--e2:light-dark(#cbc0e2,#3c2e4f);--blk:#3aa7ff;--c1:#ff4f6d;--c2:#ffc93c;--c3:#22d3a0}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+html,body,button,select{touch-action:manipulation}button{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;margin:0;line-height:1.1}
 button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--pan);color:var(--ink);cursor:pointer}
@@ -253,6 +254,9 @@ $('sN').onchange=e=>{S.N=+e.target.value;board=new Uint8Array(S.N*S.N);S.hist=[]
 $('sStr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.strategy=b.dataset.v;save();syncSet();if(sol)$('bCalc').onclick()});
 
 function drawAll(){drawBoard();drawSlots();drawRes();syncSet()}
+/* 두 번 눌러 확대·두 손가락 확대 막기 (아이패드 사파리) */
+let lastT=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lastT<350){e.preventDefault();const b=e.target.closest('button,summary,select');if(b&&b.tagName!=='SELECT')b.click()}lastT=n},{passive:false});
+['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 drawPal();drawAll();
 msg(board.some(v=>v)?'저장된 보드를 불러왔어요. 블록 3개를 고르고 계산을 누르세요.':'처음 깔린 장애물 칸을 눌러 표시하세요. 다 했으면 아래에서 블록 3개를 고르세요.');
 }
