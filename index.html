@@ -214,13 +214,17 @@ function findBoardCoarse(L,ed,Ns){
   return out}
 
 /* 네 꼭짓점을 조금씩 움직여 원근까지 맞춘다 */
-function refineCorners(D,w,h,mean,pts,N){
+function refineCorners(D,w,h,mean,pts,N,only){
   const M=40,smp=(H,u,v)=>{const p=ap(H,u,v),x=Math.round(p[0]),y=Math.round(p[1]);return x>=0&&x<w&&y>=0&&y<h?D[y*w+x]:0};
-  const score=P=>{const H=homography(UNIT,P),ln=[];let md=0;
-    for(let k=0;k<=N;k++){let a=0,b=0;for(let i=0;i<M;i++){const t=(i+.5)/M;a+=smp(H,k/N,t);b+=smp(H,t,k/N)}ln.push(a/M,b/M)}
-    for(let k=0;k<N;k++){let a=0,b=0;for(let i=0;i<M;i++){const t=(i+.5)/M;a+=smp(H,(k+.5)/N,t);b+=smp(H,t,(k+.5)/N)}md+=(a+b)/M}
-    let out=0;for(const k of[-1,N+1]){let a=0,b=0;for(let i=0;i<M;i++){const t=(i+.5)/M;a+=smp(H,k/N,t);b+=smp(H,t,k/N)}out+=(a+b)/M}
-    return(q25(ln)-md/(2*N)-.6*out/4)/mean};
+  /* 선 하나를 따라 표본을 뽑아 중앙값을 쓴다: 격자선은 끝까지 이어지고, 숫자·아이콘 같은 건 일부만 걸친다 */
+  const buf=new Float32Array(M),line=(H,vert,k)=>{for(let i=0;i<M;i++){const t=(i+.5)/M;buf[i]=vert?smp(H,k/N,t):smp(H,t,k/N)}buf.sort();return buf[Math.floor(M*.4)]};
+  const score=P=>{const H=homography(UNIT,P),ln=[];let md=0,out=0;
+    for(let k=0;k<=N;k++)ln.push(line(H,1,k),line(H,0,k));
+    for(let k=0;k<N;k++)md+=line(H,1,k+.5)+line(H,0,k+.5);
+    for(const k of[-1,N+1])out+=line(H,1,k)+line(H,0,k);
+    ln.sort((a,b)=>a-b);const lo=(ln[0]+ln[1]+ln[2])/3,avg=ln.reduce((a,b)=>a+b,0)/ln.length;
+    return(.5*lo+.5*avg-md/(2*N)-.6*out/4)/mean};
+  if(only)return{pts,s:score(pts)};
   let P=pts.map(p=>p.slice()),s=score(P);const cell=Math.hypot(P[1][0]-P[0][0],P[1][1]-P[0][1])/N;
   for(const d of[cell*.3,cell*.15,cell*.07,1,.5])for(let it=0;it<4;it++){let moved=false;
     for(let c=0;c<4;c++)for(const[dx,dy]of[[d,0],[-d,0],[0,d],[0,-d]]){const Q=P.map(p=>p.slice());Q[c][0]+=dx;Q[c][1]+=dy;const t=score(Q);if(t>s){s=t;P=Q;moved=true}}
@@ -231,24 +235,35 @@ function refineCorners(D,w,h,mean,pts,N){
 function locateBoard(img,Ns,prev){
   const L2=lumaSmall(img,560),e2=sobel(L2),D=dilate(e2.E,L2.w,L2.h),sc=L2.s;
   const toPx=p=>[p[0]*img.width/sc,p[1]*img.height/sc],toN=p=>[p[0]*sc/img.width,p[1]*sc/img.height];
-  if(prev){const r=refineCorners(D,L2.w,L2.h,e2.mean,prev.pts.map(toPx),prev.N);if(r.s>=.9)return{N:prev.N,s:r.s,pts:r.pts.map(toN),tracked:true}}
+  if(prev){const r=refineCorners(D,L2.w,L2.h,e2.mean,prev.pts.map(toPx),prev.N);if(r.s>=1)return{N:prev.N,s:r.s,pts:r.pts.map(toN),tracked:true}}
   const L=lumaSmall(img,300),e=sobel(L),cs=findBoardCoarse(L,e,Ns);if(!cs.length)return null;
   const k=L.s/sc;let best=null;
   for(const c of cs){const r=refineCorners(D,L2.w,L2.h,e2.mean,c.pts.map(p=>[p[0]*k,p[1]*k]),c.N);if(!best||r.s>best.s)best={N:c.N,s:r.s,pts:r.pts}}
+  /* 한두 칸 밀린 자리도 다시 재 본다 */
+  const N=best.N,Hb=homography(UNIT,best.pts),alt=[];
+  for(let du=-2;du<=2;du++)for(let dv=-2;dv<=2;dv++){if(!du&&!dv)continue;const a=du/N,b=dv/N,P=[ap(Hb,a,b),ap(Hb,1+a,b),ap(Hb,1+a,1+b),ap(Hb,a,1+b)];
+    alt.push(refineCorners(D,L2.w,L2.h,e2.mean,P,N,true))}
+  alt.sort((x,y)=>y.s-x.s);
+  for(const c of alt.slice(0,3)){const r=refineCorners(D,L2.w,L2.h,e2.mean,c.pts,N);if(r.s>best.s)best={N,s:r.s,pts:r.pts}}
   return{N:best.N,s:best.s,pts:best.pts.map(toN),tracked:false}}
 
+/* 줄마다 배경색(중앙값)을 따로 잡아 반사·그라데이션 영향을 줄인다 */
+function rowBg(px,W,Ht){const out=[];for(let y=0;y<Ht;y++){const R=[],G=[],B=[];for(let x=0;x<W;x+=2){const q=(y*W+x)*3;R.push(px[q]);G.push(px[q+1]);B.push(px[q+2])}out.push([med(R),med(G),med(B)])}
+  const sm=[];for(let y=0;y<Ht;y++){const a=[0,0,0];let n=0;for(let k=-3;k<=3;k++){const v=out[y+k];if(v){a[0]+=v[0];a[1]+=v[1];a[2]+=v[2];n++}}sm.push(a.map(x=>x/n))}return sm}
 /* 보드 아래에서 블록 3개가 놓인 띠를 찾는다 */
 function findTray(img,H,N,thr){
-  const R=36*N,u0=-.12,u1=1.12,v0=1.0,v1=2.1,W=Math.round((u1-u0)*R),Ht=Math.round((v1-v0)*R),d=img.data,px=new Uint8Array(W*Ht*3);
+  const R=36*N,u0=-.03,u1=1.03,v0=1.035,v1=2.1,W=Math.round((u1-u0)*R),Ht=Math.round((v1-v0)*R),d=img.data,px=new Uint8Array(W*Ht*3);
   for(let y=0;y<Ht;y++)for(let x=0;x<W;x++){const p=ap(H,u0+(x+.5)/R,v0+(y+.5)/R),k=pxAt(img,p[0],p[1]),q=(y*W+x)*3;px[q]=d[k];px[q+1]=d[k+1];px[q+2]=d[k+2]}
-  const B=[[],[],[]];for(let i=0;i<W*Ht;i+=7){B[0].push(px[i*3]);B[1].push(px[i*3+1]);B[2].push(px[i*3+2])}
-  const bg=B.map(med),t2=thr*thr,rc=new Int32Array(Ht);
-  for(let y=0;y<Ht;y++)for(let x=0;x<W;x++){const q=(y*W+x)*3,a=px[q]-bg[0],b=px[q+1]-bg[1],c=px[q+2]-bg[2];if(a*a+b*b+c*c>t2)rc[y]++}
-  const minC=Math.max(3,R/N*.25),gapMax=Math.round(R*.12);let start=-1,end=-1,gap=0;
-  for(let y=0;y<Ht;y++){const on=rc[y]>=minC&&rc[y]<W*.8;
-    if(on){if(start<0)start=y;end=y;gap=0}else if(start>=0){gap++;if(gap>gapMax){if((end-start)/R>=.04)break;start=-1;end=-1;gap=0}}}
-  if(start<0||(end-start)/R<.04)return null;
-  const pad=.03;return{u0:-.1,u1:1.1,v0:Math.max(1.005,v0+start/R-pad),v1:Math.min(v0+(end+1)/R+pad,v0+start/R+.75)}}
+  const t2=thr*thr,rc=new Int32Array(Ht),bgs=rowBg(px,W,Ht);
+  for(let y=0;y<Ht;y++){const bg=bgs[y];for(let x=0;x<W;x++){const q=(y*W+x)*3,a=px[q]-bg[0],b=px[q+1]-bg[1],c=px[q+2]-bg[2];if(a*a+b*b+c*c>t2)rc[y]++}}
+  /* 내용이 있는 가로 띠들을 나눈 뒤, 블록 크기만큼 꽉 찬 첫 띠를 고른다 (반짝이·테두리·광고 제외) */
+  const minC=Math.max(3,R/N*.25),gapMax=Math.round(R*.05),bands=[];let start=-1,end=-1,gap=0,mass=0;
+  for(let y=0;y<=Ht;y++){const on=y<Ht&&rc[y]>=minC&&rc[y]<W*.8;
+    if(on){if(start<0){start=y;mass=0}end=y;gap=0;mass+=rc[y]}
+    else if(start>=0){gap++;if(gap>gapMax||y===Ht){bands.push({start,end,mass});start=-1;gap=0}}}
+  const cell=R/N,band=bands.find(b=>(b.end-b.start+1)/R>=.045&&b.mass>=cell*cell*.6&&(b.end-b.start+1)/R<=.6);
+  if(!band)return null;
+  const pad=.03;return{u0:-.03,u1:1.03,v0:Math.max(1.005,v0+band.start/R-pad),v1:v0+(band.end+1)/R+pad}}
 
 function sampleCells(img,H,N){const d=img.data,out=[],T=[.3,.4,.5,.6,.7];
   for(let r=0;r<N;r++)for(let c=0;c<N;c++){const R=[],G=[],B=[];
@@ -260,16 +275,19 @@ function detectBoard(cols,thr,ref){
   if(!ref){let best=-1,bi=0;
     for(let i=0;i<cols.length;i++){let n=0;for(let j=0;j<cols.length;j++)if(cdist(cols[i],cols[j])<26)n++;if(n>best){best=n;bi=i}}
     const near=cols.filter(c=>cdist(c,cols[bi])<26);ref=[0,1,2].map(k=>near.reduce((s,c)=>s+c[k],0)/near.length)}
-  return{filled:Uint8Array.from(cols,c=>cdist(c,ref)>thr?1:0),ref}}
+  /* 반사·밝기 변화에 버티도록: 기준색과의 거리를 두 무리로 나누는 문턱(오츠)을 쓰고, 최소값은 설정 민감도 */
+  const ds=cols.map(c=>cdist(c,ref)),sd=[...ds].sort((a,b)=>a-b);let bt=thr,bv=-1;
+  for(let i=1;i<sd.length;i++){const a=sd.slice(0,i),b=sd.slice(i),ma=a.reduce((x,y)=>x+y,0)/a.length,mb=b.reduce((x,y)=>x+y,0)/b.length,v=a.length*b.length*(mb-ma)*(mb-ma);
+    if(v>bv&&mb-ma>60){bv=v;bt=(sd[i-1]+sd[i])/2}}
+  const t=bv>0?Math.max(thr*.6,bt):thr;
+  return{filled:Uint8Array.from(ds,d=>d>t?1:0),ref}}
 
 function detectTray(img,H,rect,N,o){
   const R=36*N,cell=R/N,W=Math.max(10,Math.round((rect.u1-rect.u0)*R)),Ht=Math.max(6,Math.round((rect.v1-rect.v0)*R));
   const d=img.data,px=new Uint8Array(W*Ht*3);
   for(let y=0;y<Ht;y++)for(let x=0;x<W;x++){const p=ap(H,rect.u0+(x+.5)/R,rect.v0+(y+.5)/R),k=pxAt(img,p[0],p[1]),q=(y*W+x)*3;px[q]=d[k];px[q+1]=d[k+1];px[q+2]=d[k+2]}
-  const B=[[],[],[]],add=(x,y)=>{const q=(y*W+x)*3;B[0].push(px[q]);B[1].push(px[q+1]);B[2].push(px[q+2])};
-  for(let x=0;x<W;x+=2){add(x,0);add(x,1);add(x,Ht-1);add(x,Ht-2)}for(let y=0;y<Ht;y+=2){add(0,y);add(1,y);add(W-1,y);add(W-2,y)}
-  const bg=B.map(med),t2=o.thr*o.thr,m=new Uint8Array(W*Ht),colC=new Int32Array(W);
-  for(let i=0;i<W*Ht;i++){const a=px[i*3]-bg[0],b=px[i*3+1]-bg[1],c=px[i*3+2]-bg[2];if(a*a+b*b+c*c>t2){m[i]=1;colC[i%W]++}}
+  const bgs=rowBg(px,W,Ht),t2=o.thr*o.thr,m=new Uint8Array(W*Ht),colC=new Int32Array(W);
+  for(let i=0;i<W*Ht;i++){const bg=bgs[(i/W)|0],a=px[i*3]-bg[0],b=px[i*3+1]-bg[1],c=px[i*3+2]-bg[2];if(a*a+b*b+c*c>t2){m[i]=1;colC[i%W]++}}
   const minC=Math.max(2,Math.round(cell*.12)),maxGap=Math.max(2,Math.round(cell*.1));
   let runs=[],s=-1,last=-1;
   for(let x=0;x<W;x++)if(colC[x]>=minC){if(s>=0&&x-last-1>maxGap){runs.push([s,last]);s=x}else if(s<0)s=x;last=x}
@@ -370,7 +388,7 @@ function makeSolver(){
 <script>
 {
 const $=id=>document.getElementById(id);
-const LS='block-coach-v1',COL=['#ff4f6d','#ffc93c','#22c7f0'],SLOT=['왼쪽','가운데','오른쪽'],TH=2.5;
+const LS='block-coach-v1',COL=['#ff4f6d','#ffc93c','#22c7f0'],SLOT=["왼쪽","가운데","오른쪽"],TH=1.2;
 let S={N:8,thr:55,tthr:60,scale:0,strategy:'safe',cal:{},ref:null,hint:0,manual:false};
 try{Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
@@ -415,7 +433,7 @@ function locate(img,force){
   if(!r||r.s<TH){lock=null;Hn=null;rect=null;return false}
   if(lock&&lock.N===r.N)r.pts=r.pts.map((p,i)=>[lock.pts[i][0]*.35+p[0]*.65,lock.pts[i][1]*.35+p[1]*.65]);
   lock=r;setN(r.N);Hn=homography(UNIT,r.pts);
-  rect=findTray(img,Hn,curN,S.tthr)||{u0:-.1,u1:1.1,v0:1.03,v1:1.6};return true}
+  rect=findTray(img,Hn,curN,S.tthr)||{u0:-.03,u1:1.03,v0:1.08,v1:1.5};return true}
 function detect(img){cols=sampleCells(img,Hn,curN);const bd=detectBoard(cols,S.thr,S.ref);
   trayRes=detectTray(img,Hn,rect,curN,{thr:S.tthr,scale:S.scale/100,hint:S.hint});
   if(!S.scale&&trayRes.pieces.length>=2&&trayRes.err<.07){S.hint=trayRes.scale;save()}
