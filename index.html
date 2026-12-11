@@ -4,326 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>블록 코치</title>
-<meta name="claude:search" content="블록 퍼즐 게임 화면을 태블릿 카메라나 사진으로 읽어 보드와 남은 블록 3개를 인식하고, 어떤 블록을 어디에 어떤 순서로 놓을지 추천하는 도우미. 카메라 화면 위에 놓을 자리를 번호와 색으로 겹쳐 보여 주고, 인식이 틀리면 칸을 눌러 직접 고칠 수 있다. 블록 블라스트 솔버, 블록 퍼즐 AI 코치 같은 도구.">
+<meta name="claude:search" content="블록 퍼즐 게임용 배치 추천 도우미. 보드에 깔린 장애물 칸을 눌러 표시하고, 이번에 나온 블록 3개를 모양 목록에서 고르면 어떤 순서로 어디에 놓을지 계산해 보드 위에 ①②③으로 보여 준다. 다음 턴 버튼을 누르면 놓은 결과대로 보드가 갱신된다. 블록 블라스트 솔버, 블록 퍼즐 AI 코치 같은 도구.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eef2ff,#0e1638);--pan:light-dark(#fff,#16224f);--ink:light-dark(#111833,#eef1ff);--mut:light-dark(#56608a,#9ea9d9);--line:light-dark(#d5dcf3,#2a3a78);--cell:light-dark(#dfe5fa,#22306a);--blue:#2f6bff;--c1:#ff4f6d;--c2:#ffc93c;--c3:#22c7f0}
+:root{color-scheme:light dark;--bg:light-dark(#efeaf7,#1a1230);--pan:light-dark(#fff,#261b44);--ink:light-dark(#1c1530,#f2eeff);--mut:light-dark(#63598a,#a99fd0);--line:light-dark(#dcd3f0,#3a2d66);--e1:light-dark(#d9d0ea,#4a3a5e);--e2:light-dark(#cbc0e2,#3c2e4f);--blk:#3aa7ff;--c1:#ff4f6d;--c2:#ffc93c;--c3:#22d3a0}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;margin:0;line-height:1.1}
-button,.btn{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--pan);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
-.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--pan);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--blk);outline-offset:2px}
+.pri{background:#7b4dff;border-color:#7b4dff;color:#fff;font-weight:700}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
-<style>
-header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px max(16px,3vw) 8px}
-header h1{font-size:clamp(32px,5vw,46px)}
-header h1 b{color:var(--c1);font-weight:400}
-header p{margin:0;color:var(--mut);font-size:15px}
-main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;padding:8px max(16px,3vw) 32px;max-width:1500px;margin:auto}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
-.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-.tog{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--pan)}
-.tog input{width:20px;height:20px}
-#stage{position:relative;background:#050914;border-radius:18px;overflow:hidden;min-height:340px;display:grid;place-items:center}
-#cv{display:block;max-width:100%;max-height:74vh;width:auto;height:auto;touch-action:none}
-#empty{color:#cfd6ff;text-align:center;padding:28px;max-width:520px}
-#empty h2{font-size:28px;color:#fff;margin-bottom:10px}
-#empty ol{text-align:left;margin:12px auto;padding-left:1.3em;line-height:1.8}
-#hint{position:absolute;left:12px;right:12px;top:12px;background:rgba(10,16,40,.88);color:#fff;border-radius:14px;padding:10px 14px;display:none;gap:10px;align-items:center;flex-wrap:wrap;font-weight:700}
-#hint span{flex:1 1 220px}
-#hint button{min-height:40px;background:#24306a;color:#fff;border-color:#3b4b95}
-#msg{margin:8px 2px 0;color:var(--mut);font-size:15px;min-height:1.5em}
-#vid{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
-</style>
-<header>
-  <div><h1>블록 코치 <b>10,000</b></h1><p>Block Smart: Quest 화면을 찍으면 다음 3수를 알려 줘요</p></div>
-</header>
-<main>
-<section>
-  <div class="bar">
-    <button id="bCam">실시간 카메라</button>
-    <label class="btn" for="fShot">사진 찍기<input id="fShot" class="vh" type="file" accept="image/*" capture="environment"></label>
-    <label class="btn" for="fPick">사진·스크린샷 열기<input id="fPick" class="vh" type="file" accept="image/*"></label>
-    <button id="bGo" class="pri">지금 분석</button>
-  </div>
-  <div id="stage">
-    <canvas id="cv" width="10" height="10" hidden></canvas>
-    <div id="empty">
-      <h2>폰 화면을 비춰 주세요</h2>
-      <ol>
-        <li><b>실시간 카메라</b>를 눌러요</li>
-        <li>폰 게임 화면이 다 들어오게 비춰요</li>
-        <li>보드를 알아서 찾아서 ①②③ 순서와 자리를 바로 띄워 줘요</li>
-      </ol>
-      <button id="bDemo">예시 화면으로 먼저 보기</button>
-    </div>
-    <div id="hint"><span id="hintT"></span><button id="bUndo">한 점 취소</button><button id="bStop">그만</button></div>
-    <video id="vid" playsinline muted autoplay></video>
-  </div>
-  <p id="msg"></p>
-</section>
-
-<style>
-aside{display:grid;gap:14px;align-content:start}
-.card{background:var(--pan);border:1px solid var(--line);border-radius:18px;padding:16px}
-.card h2{font-size:22px;margin-bottom:10px}
-#sum{margin:0 0 10px;font-weight:700}
-#steps{display:grid;gap:10px}
-.st{display:grid;grid-template-columns:auto minmax(0,1fr) 112px;gap:12px;align-items:center;border:2px solid transparent;border-radius:14px;padding:8px;background:var(--bg);cursor:pointer;text-align:left;width:100%;color:var(--ink);font:inherit}
-.st.on{border-color:var(--sc)}
-.st .num{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:22px "Black Han Sans",sans-serif;background:var(--sc);color:#111}
-.st p{margin:0;font-size:15px}.st p b{font-size:16px}
-.st .mini .g{gap:1px}.st .mini .g i{border-radius:2px}
-.g{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;width:100%;max-width:300px;margin:auto}
-.g i{aspect-ratio:1;border-radius:3px;background:var(--cell)}
-.g i.f{background:#7d88b8}.g i.x{outline:2px dashed var(--sc);outline-offset:-2px}
-.g i.p{background:var(--sc)}
-.clr{color:var(--c1);font-weight:700}
-</style>
-<aside>
-  <div class="card">
-    <h2>추천 순서</h2>
-    <p id="sum">아직 분석 전이에요.</p>
-    <div id="steps"></div>
-  </div>
-
-<style>
-#bed{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:3px;max-width:340px;margin:0 auto 12px}
-#bed button,.pe button{min-height:0;padding:0;aspect-ratio:1;border-radius:4px;background:var(--cell);border:0}
-#bed button.on,.pe button.on{background:var(--blue)}
-#bed.pick button{outline:2px dashed var(--c2);outline-offset:-2px}
-.pes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.pe{display:grid;gap:4px}
-.pe div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
-.pe span{font-size:13px;color:var(--mut);text-align:center}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.sm{font-size:13px;color:var(--mut);margin:8px 0 0}
-</style>
-  <div class="card">
-    <h2>인식 결과 <small style="font:14px 'Noto Sans KR';color:var(--mut)">눌러서 고치기</small></h2>
-    <div id="bed" style="--n:8"></div>
-    <div class="pes" id="pes"></div>
-    <div class="row"><button id="bRe" class="pri">이 상태로 다시 계산</button><button id="bClr">블록 칸 비우기</button><button id="bRef">빈칸 색 지정</button></div>
-    <p class="sm">카메라 없이도 칸을 직접 눌러 입력하고 계산할 수 있어요.</p>
-  </div>
-
-<style>
-details.card summary{font:20px "Black Han Sans",sans-serif;cursor:pointer;min-height:32px}
-.set{display:grid;gap:12px;margin-top:12px}
-.set label{display:grid;gap:4px;font-size:15px}
-.set input[type=range]{width:100%;height:32px}
-.set select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
-.seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
-.help{margin:10px 0 0;padding-left:1.2em;font-size:15px}
-.help li{margin-bottom:6px}
-</style>
-  <details class="card" id="dSet">
-    <summary>설정</summary>
-    <div class="set">
-      <label>보드 크기 <select id="sN"><option value="0">자동</option><option value="8">8 × 8</option><option value="9">9 × 9</option><option value="10">10 × 10</option></select></label>
-      <div><div style="font-size:15px;margin-bottom:4px">전략</div><div class="seg" id="sStr"><button data-v="safe">안정 우선 (오래 살아남기)</button><button data-v="combo">콤보 우선 (점수 몰아받기)</button></div></div>
-      <label>보드 인식 민감도 <span id="vThr" class="sm"></span><input type="range" id="rThr" min="20" max="130" step="1"></label>
-      <label>블록 칸 인식 민감도 <span id="vTthr" class="sm"></span><input type="range" id="rTthr" min="20" max="130" step="1"></label>
-      <label>블록 칸 블록 크기 (보드 칸 대비) <span id="vSc" class="sm"></span><input type="range" id="rSc" min="0" max="100" step="1"></label>
-      <div class="row"><button id="bRefAuto">빈칸 색 자동으로</button><button id="bCal">수동으로 위치 지정</button><button id="bAutoLoc" hidden>자동 인식으로 돌아가기</button></div>
-      <p class="sm">수동 위치 지정은 자동 인식이 계속 실패할 때만 쓰세요.</p>
-    </div>
-  </details>
-  <details class="card">
-    <summary>잘 쓰는 법</summary>
-    <ul class="help">
-      <li>폰 게임 화면이 카메라에 다 들어오게만 하면 돼요. 폰이 움직여도 보드를 계속 따라가요.</li>
-      <li>패드를 폰 바로 위에서 평평하게 비출수록 잘 찾아요.</li>
-      <li>폰 밝기를 중간쯤으로, 조명이 화면에 비치지 않게 하면 인식이 좋아져요.</li>
-      <li>블록을 하나 놓을 때마다 다시 분석하면 남은 블록 기준으로 계획을 다시 세워요. 실시간 카메라에서는 화면이 바뀌면 알아서 다시 계산해요.</li>
-      <li>다음에 나올 블록은 알 수 없으니, 3×3·1×5 같은 큰 블록이 들어갈 자리를 남기도록 계산해요.</li>
-      <li>이 페이지 안에서는 실시간 카메라가 막힐 수 있어요. 그럴 땐 <b>사진 찍기</b>를 쓰거나, HTML 파일을 GitHub Pages 같은 https 주소에 올려 열면 실시간으로 돼요.</li>
-    </ul>
-  </details>
-</aside>
-</main>
-
-<script id="core">
-/* ---------- 비전 / 기하 ---------- */
-function solveLin(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
-  for(let i=0;i<n;i++){let p=i;for(let k=i+1;k<n;k++)if(Math.abs(M[k][i])>Math.abs(M[p][i]))p=k;
-    const t=M[i];M[i]=M[p];M[p]=t;const d=M[i][i]||1e-12;for(let k=i;k<=n;k++)M[i][k]/=d;
-    for(let r=0;r<n;r++)if(r!==i){const f=M[r][i];if(f)for(let k=i;k<=n;k++)M[r][k]-=f*M[i][k]}}
-  return M.map(r=>r[n])}
-function homography(src,dst){const A=[],b=[];
-  for(let i=0;i<4;i++){const[u,v]=src[i],[x,y]=dst[i];
-    A.push([u,v,1,0,0,0,-u*x,-v*x]);b.push(x);A.push([0,0,0,u,v,1,-u*y,-v*y]);b.push(y)}
-  const h=solveLin(A,b);h.push(1);return h}
-function ap(h,u,v){const w=h[6]*u+h[7]*v+h[8];return[(h[0]*u+h[1]*v+h[2])/w,(h[3]*u+h[4]*v+h[5])/w]}
-const UNIT=[[0,0],[1,0],[1,1],[0,1]];
-function med(a){a.sort((x,y)=>x-y);return a[a.length>>1]}
-function cdist(a,b){const r=a[0]-b[0],g=a[1]-b[1],l=a[2]-b[2];return Math.sqrt(r*r+g*g+l*l)}
-function pxAt(img,x,y){const W=img.width,H=img.height;let xi=Math.round(x*W),yi=Math.round(y*H);
-  xi=xi<0?0:xi>=W?W-1:xi;yi=yi<0?0:yi>=H?H-1:yi;return(yi*W+xi)*4}
-
-/* ---------- 자동 보드 찾기 ---------- */
-function lumaSmall(img,maxW){const s=Math.max(1,Math.round(Math.max(img.width,img.height)/maxW)),w=Math.floor(img.width/s),h=Math.floor(img.height/s),d=img.data,g=new Float32Array(w*h),n=s*s;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let t=0;for(let j=0;j<s;j++){let k=((y*s+j)*img.width+x*s)*4;for(let i=0;i<s;i++,k+=4)t+=d[k]*.299+d[k+1]*.587+d[k+2]*.114}g[y*w+x]=t/n}
-  return{g,w,h,s}}
-function sobel(L){const{g,w,h}=L,E=new Float32Array(w*h),hist=new Float32Array(90);let sum=0;
-  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;
-    const gx=g[i-w+1]+2*g[i+1]+g[i+w+1]-g[i-w-1]-2*g[i-1]-g[i+w-1],gy=g[i+w-1]+2*g[i+w]+g[i+w+1]-g[i-w-1]-2*g[i-w]-g[i-w+1];
-    const m=Math.sqrt(gx*gx+gy*gy);E[i]=m;sum+=m;
-    if(m>40){let a=Math.atan2(gy,gx)*57.29578;a=((a%90)+90)%90;hist[Math.floor(a)%90]+=m}}
-  return{E,hist,mean:sum/(w*h)+1e-6}}
-function dilate(E,w,h){const D=new Float32Array(w*h);
-  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let m=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const v=E[(y+j)*w+x+i];if(v>m)m=v}D[y*w+x]=m}return D}
-function domAngle(hist){let b=0,bv=-1;for(let i=0;i<90;i++){let v=0;for(let k=-2;k<=2;k++)v+=hist[(i+k+90)%90];if(v>bv){bv=v;b=i}}const t=b+.5;return(t<45?t:t-90)*Math.PI/180}
-function q25(a){a.sort((x,y)=>x-y);let t=0;const n=a.length-4;for(let i=0;i<n;i++)t+=a[i];return t/n}
-
-/* 회전을 맞춘 뒤, 일정 간격 격자선이 가장 뚜렷한 정사각형 영역을 찾는다 */
-function findBoardCoarse(L,ed,Ns){
-  const{w,h}=L,{E,mean}=ed,r=domAngle(ed.hist),co=Math.cos(r),si=Math.sin(r),cx=w/2,cy=h/2,R=new Float32Array(w*h);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=x-cx,dy=y-cy,sx=Math.round(cx+co*dx-si*dy),sy=Math.round(cy+si*dx+co*dy);if(sx>=0&&sx<w&&sy>=0&&sy<h)R[y*w+x]=E[sy*w+sx]}
-  const CP=new Float32Array((h+1)*w),RP=new Float32Array(h*(w+1));
-  for(let x=0;x<w;x++){let a=0;for(let y=0;y<h;y++){const i=y*w+x;a+=Math.max(R[i],x>0?R[i-1]:0,x<w-1?R[i+1]:0);CP[(y+1)*w+x]=a}}
-  for(let y=0;y<h;y++){let a=0;for(let x=0;x<w;x++){const i=y*w+x;a+=Math.max(R[i],y>0?R[i-w]:0,y<h-1?R[i+w]:0);RP[y*(w+1)+x+1]=a}}
-  const col=(x,y0,y1)=>(CP[y1*w+x]-CP[y0*w+x])/(y1-y0),row=(y,x0,x1)=>(RP[y*(w+1)+x1]-RP[y*(w+1)+x0])/(x1-x0);
-  const ln=[];
-  const score=(x0,y0,cw,ch,N)=>{const X1=Math.round(x0+N*cw),Y1=Math.round(y0+N*ch),X0=Math.round(x0),Y0=Math.round(y0);
-    if(X0<1||Y0<1||X1>w-2||Y1>h-2)return-9;ln.length=0;let md=0;
-    for(let k=0;k<=N;k++){ln.push(col(Math.round(x0+k*cw),Y0,Y1),row(Math.round(y0+k*ch),X0,X1))}
-    for(let k=0;k<N;k++)md+=col(Math.round(x0+(k+.5)*cw),Y0,Y1)+row(Math.round(y0+(k+.5)*ch),X0,X1);
-    let out=0,no=0;for(const k of[-1,N+1]){const x=Math.round(x0+k*cw),y=Math.round(y0+k*ch);if(x>=0&&x<w){out+=col(x,Y0,Y1);no++}if(y>=0&&y<h){out+=row(y,X0,X1);no++}}
-    return(q25(ln)-md/(2*N)-.6*(no?out/no:0))/mean};
-  const mn=Math.min(w,h),out=[],back=(x,y)=>{const dx=x-cx,dy=y-cy;return[cx+co*dx-si*dy,cy+si*dx+co*dy]};
-  for(const N of Ns){let best=null;
-    for(let side=mn*.22;side<=mn*.97;side*=1.04){const cw=side/N,st=Math.max(2,cw/2.5);
-      for(const a of[.92,1,1.08]){const ch=cw*a;
-        for(let y0=1;y0+N*ch<h-2;y0+=st)for(let x0=1;x0+N*cw<w-2;x0+=st){const s=score(x0,y0,cw,ch,N);if(!best||s>best.s)best={s,x0,y0,cw,ch,N}}}}
-    if(!best)continue;
-    for(let it=0;it<3;it++)for(const d of[[1,0,0,0],[-1,0,0,0],[0,1,0,0],[0,-1,0,0],[0,0,.01,0],[0,0,-.01,0],[0,0,0,.01],[0,0,0,-.01]])
-      for(let m=0;m<6;m++){const c={...best,x0:best.x0+d[0],y0:best.y0+d[1],cw:best.cw*(1+d[2]),ch:best.ch*(1+d[3])};const s=score(c.x0,c.y0,c.cw,c.ch,c.N);if(s>best.s){c.s=s;best=c}else break}
-    const{x0,y0,cw,ch}=best;
-    for(const[dx,dy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const X=x0+dx*cw,Y=y0+dy*ch;
-      out.push({N,s:best.s,pts:[back(X,Y),back(X+N*cw,Y),back(X+N*cw,Y+N*ch),back(X,Y+N*ch)]})}}
-  return out}
-
-/* 네 꼭짓점을 조금씩 움직여 원근까지 맞춘다 */
-function refineCorners(D,w,h,mean,pts,N,only){
-  const M=40,smp=(H,u,v)=>{const p=ap(H,u,v),x=Math.round(p[0]),y=Math.round(p[1]);return x>=0&&x<w&&y>=0&&y<h?D[y*w+x]:0};
-  /* 선 하나를 따라 표본을 뽑아 중앙값을 쓴다: 격자선은 끝까지 이어지고, 숫자·아이콘 같은 건 일부만 걸친다 */
-  const buf=new Float32Array(M),line=(H,vert,k)=>{for(let i=0;i<M;i++){const t=(i+.5)/M;buf[i]=vert?smp(H,k/N,t):smp(H,t,k/N)}buf.sort();return buf[Math.floor(M*.4)]};
-  const score=P=>{const H=homography(UNIT,P),ln=[];let md=0,out=0;
-    for(let k=0;k<=N;k++)ln.push(line(H,1,k),line(H,0,k));
-    for(let k=0;k<N;k++)md+=line(H,1,k+.5)+line(H,0,k+.5);
-    for(const k of[-1,N+1])out+=line(H,1,k)+line(H,0,k);
-    ln.sort((a,b)=>a-b);const lo=(ln[0]+ln[1]+ln[2])/3,avg=ln.reduce((a,b)=>a+b,0)/ln.length;
-    return(.5*lo+.5*avg-md/(2*N)-.6*out/4)/mean};
-  if(only)return{pts,s:score(pts)};
-  let P=pts.map(p=>p.slice()),s=score(P);const cell=Math.hypot(P[1][0]-P[0][0],P[1][1]-P[0][1])/N;
-  for(const d of[cell*.3,cell*.15,cell*.07,1,.5])for(let it=0;it<4;it++){let moved=false;
-    for(let c=0;c<4;c++)for(const[dx,dy]of[[d,0],[-d,0],[0,d],[0,-d]]){const Q=P.map(p=>p.slice());Q[c][0]+=dx;Q[c][1]+=dy;const t=score(Q);if(t>s){s=t;P=Q;moved=true}}
-    if(!moved)break}
-  return{pts:P,s}}
-
-/* 카메라 사진 전체에서 보드를 찾는다. prev가 있으면 그 근처만 다시 맞춘다 */
-function locateBoard(img,Ns,prev){
-  const L2=lumaSmall(img,560),e2=sobel(L2),D=dilate(e2.E,L2.w,L2.h),sc=L2.s;
-  const toPx=p=>[p[0]*img.width/sc,p[1]*img.height/sc],toN=p=>[p[0]*sc/img.width,p[1]*sc/img.height];
-  if(prev){const r=refineCorners(D,L2.w,L2.h,e2.mean,prev.pts.map(toPx),prev.N);if(r.s>=1)return{N:prev.N,s:r.s,pts:r.pts.map(toN),tracked:true}}
-  const L=lumaSmall(img,300),e=sobel(L),cs=findBoardCoarse(L,e,Ns);if(!cs.length)return null;
-  const k=L.s/sc;let best=null;
-  for(const c of cs){const r=refineCorners(D,L2.w,L2.h,e2.mean,c.pts.map(p=>[p[0]*k,p[1]*k]),c.N);if(!best||r.s>best.s)best={N:c.N,s:r.s,pts:r.pts}}
-  /* 한두 칸 밀린 자리도 다시 재 본다 */
-  const N=best.N,Hb=homography(UNIT,best.pts),alt=[];
-  for(let du=-2;du<=2;du++)for(let dv=-2;dv<=2;dv++){if(!du&&!dv)continue;const a=du/N,b=dv/N,P=[ap(Hb,a,b),ap(Hb,1+a,b),ap(Hb,1+a,1+b),ap(Hb,a,1+b)];
-    alt.push(refineCorners(D,L2.w,L2.h,e2.mean,P,N,true))}
-  alt.sort((x,y)=>y.s-x.s);
-  for(const c of alt.slice(0,3)){const r=refineCorners(D,L2.w,L2.h,e2.mean,c.pts,N);if(r.s>best.s)best={N,s:r.s,pts:r.pts}}
-  return{N:best.N,s:best.s,pts:best.pts.map(toN),tracked:false}}
-
-/* 줄마다 배경색(중앙값)을 따로 잡아 반사·그라데이션 영향을 줄인다 */
-function rowBg(px,W,Ht){const out=[];for(let y=0;y<Ht;y++){const R=[],G=[],B=[];for(let x=0;x<W;x+=2){const q=(y*W+x)*3;R.push(px[q]);G.push(px[q+1]);B.push(px[q+2])}out.push([med(R),med(G),med(B)])}
-  const sm=[];for(let y=0;y<Ht;y++){const a=[0,0,0];let n=0;for(let k=-3;k<=3;k++){const v=out[y+k];if(v){a[0]+=v[0];a[1]+=v[1];a[2]+=v[2];n++}}sm.push(a.map(x=>x/n))}return sm}
-/* 보드 아래에서 블록 3개가 놓인 띠를 찾는다 */
-function findTray(img,H,N,thr){
-  const R=36*N,u0=-.03,u1=1.03,v0=1.035,v1=2.1,W=Math.round((u1-u0)*R),Ht=Math.round((v1-v0)*R),d=img.data,px=new Uint8Array(W*Ht*3);
-  for(let y=0;y<Ht;y++)for(let x=0;x<W;x++){const p=ap(H,u0+(x+.5)/R,v0+(y+.5)/R),k=pxAt(img,p[0],p[1]),q=(y*W+x)*3;px[q]=d[k];px[q+1]=d[k+1];px[q+2]=d[k+2]}
-  const t2=thr*thr,rc=new Int32Array(Ht),bgs=rowBg(px,W,Ht);
-  for(let y=0;y<Ht;y++){const bg=bgs[y];for(let x=0;x<W;x++){const q=(y*W+x)*3,a=px[q]-bg[0],b=px[q+1]-bg[1],c=px[q+2]-bg[2];if(a*a+b*b+c*c>t2)rc[y]++}}
-  /* 내용이 있는 가로 띠들을 나눈 뒤, 블록 크기만큼 꽉 찬 첫 띠를 고른다 (반짝이·테두리·광고 제외) */
-  const minC=Math.max(3,R/N*.25),gapMax=Math.round(R*.05),bands=[];let start=-1,end=-1,gap=0,mass=0;
-  for(let y=0;y<=Ht;y++){const on=y<Ht&&rc[y]>=minC&&rc[y]<W*.8;
-    if(on){if(start<0){start=y;mass=0}end=y;gap=0;mass+=rc[y]}
-    else if(start>=0){gap++;if(gap>gapMax||y===Ht){bands.push({start,end,mass});start=-1;gap=0}}}
-  const cell=R/N,band=bands.find(b=>(b.end-b.start+1)/R>=.045&&b.mass>=cell*cell*.6&&(b.end-b.start+1)/R<=.6);
-  if(!band)return null;
-  const pad=.03;return{u0:-.03,u1:1.03,v0:Math.max(1.005,v0+band.start/R-pad),v1:v0+(band.end+1)/R+pad}}
-
-function sampleCells(img,H,N){const d=img.data,out=[],T=[.3,.4,.5,.6,.7];
-  for(let r=0;r<N;r++)for(let c=0;c<N;c++){const R=[],G=[],B=[];
-    for(const a of T)for(const b of T){const p=ap(H,(c+a)/N,(r+b)/N),k=pxAt(img,p[0],p[1]);R.push(d[k]);G.push(d[k+1]);B.push(d[k+2])}
-    out.push([med(R),med(G),med(B)])}
-  return out}
-
-function detectBoard(cols,thr,ref){
-  if(!ref){let best=-1,bi=0;
-    for(let i=0;i<cols.length;i++){let n=0;for(let j=0;j<cols.length;j++)if(cdist(cols[i],cols[j])<26)n++;if(n>best){best=n;bi=i}}
-    const near=cols.filter(c=>cdist(c,cols[bi])<26);ref=[0,1,2].map(k=>near.reduce((s,c)=>s+c[k],0)/near.length)}
-  /* 반사·밝기 변화에 버티도록: 기준색과의 거리를 두 무리로 나누는 문턱(오츠)을 쓰고, 최소값은 설정 민감도 */
-  const ds=cols.map(c=>cdist(c,ref)),sd=[...ds].sort((a,b)=>a-b);let bt=thr,bv=-1;
-  for(let i=1;i<sd.length;i++){const a=sd.slice(0,i),b=sd.slice(i),ma=a.reduce((x,y)=>x+y,0)/a.length,mb=b.reduce((x,y)=>x+y,0)/b.length,v=a.length*b.length*(mb-ma)*(mb-ma);
-    if(v>bv&&mb-ma>60){bv=v;bt=(sd[i-1]+sd[i])/2}}
-  const t=bv>0?Math.max(thr*.6,bt):thr;
-  return{filled:Uint8Array.from(ds,d=>d>t?1:0),ref}}
-
-function detectTray(img,H,rect,N,o){
-  const R=36*N,cell=R/N,W=Math.max(10,Math.round((rect.u1-rect.u0)*R)),Ht=Math.max(6,Math.round((rect.v1-rect.v0)*R));
-  const d=img.data,px=new Uint8Array(W*Ht*3);
-  for(let y=0;y<Ht;y++)for(let x=0;x<W;x++){const p=ap(H,rect.u0+(x+.5)/R,rect.v0+(y+.5)/R),k=pxAt(img,p[0],p[1]),q=(y*W+x)*3;px[q]=d[k];px[q+1]=d[k+1];px[q+2]=d[k+2]}
-  const bgs=rowBg(px,W,Ht),t2=o.thr*o.thr,m=new Uint8Array(W*Ht),colC=new Int32Array(W);
-  for(let i=0;i<W*Ht;i++){const bg=bgs[(i/W)|0],a=px[i*3]-bg[0],b=px[i*3+1]-bg[1],c=px[i*3+2]-bg[2];if(a*a+b*b+c*c>t2){m[i]=1;colC[i%W]++}}
-  const minC=Math.max(2,Math.round(cell*.12)),maxGap=Math.max(2,Math.round(cell*.1));
-  let runs=[],s=-1,last=-1;
-  for(let x=0;x<W;x++)if(colC[x]>=minC){if(s>=0&&x-last-1>maxGap){runs.push([s,last]);s=x}else if(s<0)s=x;last=x}
-  if(s>=0)runs.push([s,last]);
-  runs=runs.filter(r=>r[1]-r[0]+1>=Math.max(3,cell*.15)).map(r=>{let ms=0;for(let x=r[0];x<=r[1];x++)ms+=colC[x];return{x0:r[0],x1:r[1],ms}});
-  if(runs.length>3)runs=runs.sort((a,b)=>b.ms-a.ms).slice(0,3).sort((a,b)=>a.x0-b.x0);
-  const boxes=[];
-  for(const r of runs){let y0=-1,y1=-1;
-    for(let y=0;y<Ht;y++){let n=0;for(let x=r.x0;x<=r.x1;x++)n+=m[y*W+x];if(n>=minC){if(y0<0)y0=y;y1=y}}
-    if(y0>=0)boxes.push({x0:r.x0,x1:r.x1,y0,y1,w:r.x1-r.x0+1,h:y1-y0+1})}
-  if(!boxes.length)return{pieces:[],scale:0,err:9};
-  const D=[];for(const b of boxes)D.push(b.w,b.h);
-  /* 크기 모델: 길이 ≈ 칸수×cs + off (블록 사이 틈·번짐 보정) */
-  const fit=c=>{let best=null;
-    for(let off=-.3*c;off<=.12*c;off+=.02*c){let e=0,ok=true;
-      for(const v of D){const n=Math.round((v-off)/c);if(n<1||n>5){ok=false;break}e+=Math.abs(v-off-n*c)}
-      if(ok&&(!best||e<best.e))best={e,off}}
-    return best?{err:best.e/D.length/c,off:best.off}:{err:9,off:0}};
-  let cs=0,F;
-  if(o.scale>0){cs=o.scale*cell;F=fit(cs)}
-  else if(o.hint>0&&(F=fit(o.hint*cell)).err<.12)cs=o.hint*cell;
-  else{let best=null;for(let c=cell*.25;c<=cell*1.1;c+=.2){const f=fit(c);if(!best||f.err<best.f.err-.004)best={c,f}}cs=best.c;F=best.f}
-  const nOf=v=>Math.min(5,Math.max(1,Math.round((v-F.off)/cs)));
-  const pieces=[];
-  for(const b of boxes){const rw=nOf(b.w),rh=nOf(b.h),cells=[];
-    for(let i=0;i<rh;i++)for(let j=0;j<rw;j++){let n=0,t=0;
-      const xa=Math.floor(b.x0+(j+.28)*b.w/rw),xb=Math.ceil(b.x0+(j+.72)*b.w/rw),ya=Math.floor(b.y0+(i+.28)*b.h/rh),yb=Math.ceil(b.y0+(i+.72)*b.h/rh);
-      for(let y=ya;y<yb;y++)for(let x=xa;x<xb;x++){t++;n+=m[y*W+x]}
-      if(t&&n/t>.4)cells.push([i,j])}
-    if(!cells.length)continue;
-    const r0=Math.min(...cells.map(c=>c[0])),c0=Math.min(...cells.map(c=>c[1]));
-    pieces.push({slot:Math.min(2,Math.floor((b.x0+b.x1)/2/W*3)),cells:cells.map(([a,c])=>[a-r0,c-c0]),
-      box:[rect.u0+b.x0/R,rect.v0+b.y0/R,rect.u0+(b.x1+1)/R,rect.v0+(b.y1+1)/R]})}
-  return{pieces,scale:cs/cell,err:F.err}}
-
-/* ---------- 솔버 (워커에서도 실행) ---------- */
+<script>
 function makeSolver(){
   const WS={line:60,multi:50,streak:25,perfect:1500,empty:2,hole:35,hole3:10,trans:5,probe:1};
   const WC={line:95,multi:95,streak:60,perfect:2200,empty:1.5,hole:26,hole3:7,trans:4,probe:.7};
@@ -385,189 +83,178 @@ function makeSolver(){
   return{solve}}
 </script>
 
+<style>
+header{padding:16px max(14px,3vw) 6px;display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header h1{font-size:clamp(30px,5vw,44px)}header h1 b{color:var(--c1);font-weight:400}
+header p{margin:0;color:var(--mut);font-size:15px}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;padding:8px max(14px,3vw) 32px;max-width:1300px;margin:auto;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:20px;padding:14px}
+#bd{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:4px;background:#120c22;padding:8px;border-radius:16px;max-width:560px;margin:auto;touch-action:manipulation}
+#bd button{aspect-ratio:1;min-height:0;padding:0;border:0;border-radius:6px;background:var(--e1);position:relative;font:22px "Black Han Sans",sans-serif;color:#fff}
+#bd button.a{background:var(--e2)}
+#bd button.f{background:linear-gradient(135deg,#9fe3ff,#2f8cff)!important;box-shadow:inset 0 0 0 2px #1d5fd6}
+#bd button.p{background:var(--sc)!important;box-shadow:inset 0 0 0 3px rgba(0,0,0,.25);text-shadow:0 2px 0 rgba(0,0,0,.35)}
+#bd button.x::after{content:"";position:absolute;inset:3px;border:3px dashed var(--sc);border-radius:5px}
+#bd button.ghost{box-shadow:inset 0 0 0 3px var(--gc)}
+.tabs{display:flex;gap:6px;justify-content:center;margin:0 0 10px;flex-wrap:wrap}
+.tabs button{min-width:64px;font-weight:700}
+.tabs button.on{background:var(--sc);border-color:var(--sc);color:#111}
+#msg{margin:10px 4px 0;color:var(--mut);text-align:center;min-height:1.5em}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+#bNext{background:var(--c3);border-color:var(--c3);color:#062;font-weight:700}
+</style>
+<header>
+  <div><h1>블록 코치 <b>10,000</b></h1><p>장애물을 찍고, 나온 블록 3개를 고르면 놓을 자리를 알려 줘요</p></div>
+</header>
+<main>
+<section class="card">
+  <div class="tabs" id="tabs" hidden></div>
+  <div id="bd" style="--n:8"></div>
+  <p id="msg"></p>
+  <div class="row">
+    <button id="bCalc" class="pri">어디에 놓을까? 계산</button>
+    <button id="bNext" hidden>이대로 다 놓았어요 → 다음 턴</button>
+  </div>
+  <div class="row">
+    <button id="bUndo">되돌리기</button>
+    <button id="bClear">보드 비우기</button>
+  </div>
+</section>
+
+<style>
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px}
+.slot{min-height:110px;border:2px dashed var(--line);border-radius:16px;background:var(--bg);display:grid;place-items:center;position:relative;padding:10px}
+.slot.has{border-style:solid;border-color:#7b4dff}
+.slot .badge{position:absolute;top:-10px;left:-10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:18px "Black Han Sans",sans-serif;color:#111;background:var(--sc)}
+.slot span.hint{color:var(--mut);font-size:14px}
+.sh{display:grid;grid-template-columns:repeat(var(--w),14px);grid-auto-rows:14px;gap:2px}
+.sh i{border-radius:3px}.sh i.on{background:var(--pc,#7b4dff)}
+.slot .sh{grid-template-columns:repeat(var(--w),18px);grid-auto-rows:18px}
+.grp{margin:12px 0 4px;font-size:14px;color:var(--mut);font-weight:700}
+.pal{display:flex;flex-wrap:wrap;gap:6px}
+.pal button{min-width:54px;min-height:54px;padding:6px;display:grid;place-items:center;border-radius:12px}
+.pal button:active{transform:scale(.95)}
+#res{display:grid;gap:8px;margin-top:6px}
+.st{display:flex;gap:10px;align-items:center;background:var(--bg);border-radius:14px;padding:8px 10px}
+.st .n{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;font:19px "Black Han Sans",sans-serif;color:#111;background:var(--sc)}
+.st p{margin:0;font-size:15px}
+.clr{color:var(--c1);font-weight:700}
+details{margin-top:12px}summary{cursor:pointer;font-weight:700;min-height:32px}
+.draw{display:grid;grid-template-columns:repeat(5,36px);gap:3px;margin:8px 0}
+.draw button{min-height:36px;padding:0;border-radius:6px;background:var(--e1);border:0}
+.draw button.on{background:#7b4dff}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.seg button.on{background:#7b4dff;color:#fff;border-color:#7b4dff}
+select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.sm{font-size:13px;color:var(--mut)}
+</style>
+<section class="card">
+  <h2 style="font-size:22px">이번에 나온 블록 3개</h2>
+  <div class="slots" id="slots"></div>
+  <div id="res"></div>
+  <div id="pal"></div>
+  <details>
+    <summary>목록에 없는 모양 직접 그리기</summary>
+    <div class="draw" id="draw"></div>
+    <button id="bDrawAdd">이 모양 넣기</button>
+  </details>
+  <details>
+    <summary>설정</summary>
+    <p style="margin:8px 0 4px">보드 크기 <select id="sN"><option value="8">8 × 8</option><option value="9">9 × 9</option><option value="10">10 × 10</option></select></p>
+    <div>전략<div class="seg" id="sStr"><button data-v="safe">안정 우선 (오래 살아남기)</button><button data-v="combo">콤보 우선 (점수 몰아받기)</button></div></div>
+  </details>
+  <p class="sm">순서: ① 처음 깔린 장애물 칸을 보드에서 눌러 표시 → ② 블록 3개를 아래 목록에서 고르기 → ③ 계산 → ④ 그대로 놓고 '다음 턴'. 다음 턴부터는 블록만 고르면 돼요.</p>
+</section>
+</main>
+
 <script>
 {
 const $=id=>document.getElementById(id);
-const LS='block-coach-v1',COL=['#ff4f6d','#ffc93c','#22c7f0'],SLOT=["왼쪽","가운데","오른쪽"],TH=1.2;
-let S={N:8,thr:55,tthr:60,scale:0,strategy:'safe',cal:{},ref:null,hint:0,manual:false};
+const LS='block-coach-manual-v1',COL=['#ff4f6d','#ffc93c','#22d3a0'];
+const GROUPS=[
+ ['1칸',[['#']]],
+ ['막대',[['##'],['#','#'],['###'],['#','#','#'],['####'],['#','#','#','#'],['#####'],['#','#','#','#','#']]],
+ ['사각형',[['##','##'],['###','###','###'],['###','###'],['##','##','##']]],
+ ['작은 ㄱ (3칸)',[['##','#.'],['##','.#'],['#.','##'],['.#','##']]],
+ ['ㄱ·ㄴ (4칸)',[['#.','#.','##'],['.#','.#','##'],['##','#.','#.'],['##','.#','.#'],['###','#..'],['###','..#'],['#..','###'],['..#','###']]],
+ ['큰 ㄱ (5칸)',[['###','#..','#..'],['###','..#','..#'],['#..','#..','###'],['..#','..#','###']]],
+ ['ㅗ 모양',[['###','.#.'],['.#.','###'],['#.','##','#.'],['.#','##','.#']]],
+ ['계단',[['.##','##.'],['##.','.##'],['#.','##','.#'],['.#','##','#.']]],
+ ['대각선',[['#.','.#'],['.#','#.'],['#..','.#.','..#'],['..#','.#.','#..']]]];
+const toCells=rows=>{const c=[];rows.forEach((r,i)=>[...r].forEach((ch,j)=>{if(ch==='#')c.push([i,j])}));return c};
+const dims=c=>[Math.max(...c.map(x=>x[0]))+1,Math.max(...c.map(x=>x[1]))+1];
+const shapeHTML=(c,col)=>{const[h,w]=dims(c),S=new Set(c.map(x=>x[0]+','+x[1]));let g='';for(let i=0;i<h;i++)for(let j=0;j<w;j++)g+=`<i class="${S.has(i+','+j)?'on':''}"></i>`;return`<div class="sh" style="--w:${w}${col?';--pc:'+col:''}">${g}</div>`};
+
+let S={N:8,strategy:'safe',board:null,hist:[]};
 try{Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
-const SOLVER=makeSolver();
-const cv=$('cv'),ctx=cv.getContext('2d'),vid=$('vid');
-const pc=document.createElement('canvas'),pctx=pc.getContext('2d',{willReadFrequently:true});
-let src=null,stream=null,frozen=null,mode='idle',calPts=[],Hn=null,rect=null,cols=null,trayRes=null,sol=null,focus=-1,pickRef=false;
-let lock=null,curN=S.N||8,lastFull=0;
-let board=new Uint8Array(curN*curN),slots=[0,1,2].map(()=>new Uint8Array(25));
-const msg=t=>{$('msg').textContent=t};
+let board=Uint8Array.from(S.board&&S.board.length===S.N*S.N?S.board:new Array(S.N*S.N).fill(0));
+let picks=[null,null,null],sol=null,view=0,drawG=new Uint8Array(25);
+const save=()=>{S.board=Array.from(board);S.hist=S.hist.slice(-30);try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+const msg=t=>{$('msg').innerHTML=t};
 
-/* ---- 소스 ---- */
-const akey=()=>src?(src.W/src.H).toFixed(2):'';
-function setSrc(s){src=s;const sc=Math.min(1,1600/Math.max(s.W,s.H));cv.width=Math.round(s.W*sc);cv.height=Math.round(s.H*sc);
-  cv.hidden=false;$('empty').hidden=true;trayRes=null;sol=null;focus=-1;lock=null;Hn=null;rect=null;render()}
-async function startCam(){
-  const blocked='이 화면에서는 실시간 카메라를 쓸 수 없어요. "사진 찍기"를 쓰거나 fa-78-hty.github.io/block-coach 주소로 열어 주세요.';
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg(blocked);return}
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
-  catch(e){msg(blocked+' ('+e.name+')');return}
-  vid.srcObject=stream;try{await vid.play()}catch(e){}
-  if(!vid.videoWidth)await new Promise(r=>vid.addEventListener('loadedmetadata',r,{once:true}));
-  setSrc({kind:'video',el:vid,W:vid.videoWidth,H:vid.videoHeight});$('bCam').textContent='카메라 켜짐';
-  msg('폰 화면을 비추면 보드를 알아서 찾아요…');loop()}
-function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;$('bCam').textContent='실시간 카메라'}}
-function loop(){if(!src||src.kind!=='video')return;render();requestAnimationFrame(loop)}
-function openFile(f){if(!f)return;stopCam();const img=new Image();
-  img.onload=()=>{setSrc({kind:'image',el:img,W:img.naturalWidth,H:img.naturalHeight});msg('보드를 찾는 중…');setTimeout(()=>analyze(true),30)};
-  img.onerror=()=>msg('이미지를 열 수 없어요. JPG나 PNG로 다시 시도해 주세요.');img.src=URL.createObjectURL(f)}
+/* ---- 보드 ---- */
+function drawBoard(){const N=S.N,bd=$('bd');bd.style.setProperty('--n',N);
+  let cells,P=new Set(),X=new Set(),col='',num=-1;
+  if(sol&&sol.steps[view]){const st=sol.steps[view];cells=st.before;col=COL[view];
+    st.cells.forEach(([r,c])=>P.add(r*N+c));st.rows.forEach(r=>{for(let c=0;c<N;c++)X.add(r*N+c)});st.cols.forEach(c=>{for(let r=0;r<N;r++)X.add(r*N+c)});
+    const f=st.cells.reduce((a,b)=>a[0]*N+a[1]<=b[0]*N+b[1]?a:b);num=f[0]*N+f[1]}
+  else cells=board;
+  bd.style.setProperty('--sc',col);
+  bd.innerHTML=Array.from({length:N*N},(_,i)=>`<button data-i="${i}" class="${((i/N|0)+i%N)%2?'a ':''}${P.has(i)?'p':cells[i]?'f':''}${X.has(i)?' x':''}" aria-label="${(i/N|0)+1}줄 ${i%N+1}칸${cells[i]?' 채움':''}">${i===num?view+1:''}</button>`).join('')}
+$('bd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(sol){sol=null;drawAll();msg('계산 결과를 지우고 보드 수정으로 돌아왔어요.');return}
+  const i=+b.dataset.i;S.hist.push(Array.from(board));board[i]^=1;save();drawBoard();
+  msg(`채워진 칸 ${board.reduce((a,v)=>a+v,0)}개. 블록 3개를 고르고 계산을 누르세요.`)});
 
-/* ---- 보드 찾기 (자동) ---- */
-function grab(){const sc=Math.min(1,1280/Math.max(src.W,src.H));pc.width=Math.round(src.W*sc);pc.height=Math.round(src.H*sc);
-  pctx.drawImage(src.el,0,0,pc.width,pc.height);return pctx.getImageData(0,0,pc.width,pc.height)}
-function setN(n){if(n!==curN){curN=n;board=new Uint8Array(n*n)}}
-function locate(img,force){
-  if(S.manual&&S.cal[akey()]){const p=S.cal[akey()];setN(S.N||8);Hn=homography(UNIT,p.slice(0,4));
-    const Hi=homography(p.slice(0,4),UNIT),a=ap(Hi,...p[4]),b=ap(Hi,...p[5]);
-    rect={u0:Math.min(a[0],b[0]),v0:Math.min(a[1],b[1]),u1:Math.max(a[0],b[0]),v1:Math.max(a[1],b[1])};return true}
-  if(!lock&&!force&&Date.now()-lastFull<1500)return false;
-  if(!lock||force)lastFull=Date.now();
-  const r=locateBoard(img,S.N?[S.N]:[8,9,10],force?null:lock);
-  if(!r||r.s<TH){lock=null;Hn=null;rect=null;return false}
-  if(lock&&lock.N===r.N)r.pts=r.pts.map((p,i)=>[lock.pts[i][0]*.35+p[0]*.65,lock.pts[i][1]*.35+p[1]*.65]);
-  lock=r;setN(r.N);Hn=homography(UNIT,r.pts);
-  rect=findTray(img,Hn,curN,S.tthr)||{u0:-.03,u1:1.03,v0:1.08,v1:1.5};return true}
-function detect(img){cols=sampleCells(img,Hn,curN);const bd=detectBoard(cols,S.thr,S.ref);
-  trayRes=detectTray(img,Hn,rect,curN,{thr:S.tthr,scale:S.scale/100,hint:S.hint});
-  if(!S.scale&&trayRes.pieces.length>=2&&trayRes.err<.07){S.hint=trayRes.scale;save()}
-  const sl=[0,1,2].map(()=>new Uint8Array(25)),usedS=[0,0,0];
-  for(const p of trayRes.pieces){let s=p.slot;if(usedS[s])s=usedS.indexOf(0);if(s<0)continue;usedS[s]=1;p.slot=s;for(const[r,c]of p.cells)if(r<5&&c<5)sl[s][r*5+c]=1}
-  return{board:bd.filled,slots:sl}}
-const LOST='보드를 못 찾았어요. 폰 화면 전체가 카메라에 들어오게 하고, 화면에 빛이 비치지 않게 해 주세요.';
-function analyze(force){if(!src){msg('먼저 실시간 카메라를 켜거나 사진을 찍어 주세요. 아래 칸을 직접 눌러 입력해도 돼요.');return}
-  const img=grab();if(!locate(img,force)){trayRes=null;sol=null;render();msg(LOST);return}
-  const d=detect(img);board=d.board;slots=d.slots;drawEditors();solveNow();
-  msg(`${curN}×${curN} 보드를 찾았어요.`+(src.kind==='video'?' 블록을 놓으면 알아서 다시 계산해요.':''))}
-
-/* 실시간: 화면이 바뀌면 다시 계산 */
-let last='',stable=0,done='';
-const sig=d=>d.board.join('')+'|'+d.slots.map(s=>s.join('')).join('|');
-setInterval(()=>{if(!src||src.kind!=='video'||mode==='cal'||!vid.videoWidth)return;
-  const img=grab(),had=!!lock;
-  if(!locate(img,false)){if(had||!Hn){trayRes=null;sol=null;msg(LOST)}stable=0;return}
-  if(!had)msg(`${curN}×${curN} 보드를 찾았어요. 블록을 놓으면 알아서 다시 계산해요.`);
-  const d=detect(img),s=sig(d);if(s===last)stable++;else{stable=0;last=s}
-  if(stable>=1&&s!==done){done=s;board=d.board;slots=d.slots;drawEditors();solveNow()}},450);
-
-/* ---- 수동 위치 지정 (자동이 안 될 때만) ---- */
-const CAL=['보드 칸 영역의 왼쪽 위 모서리를 누르세요','오른쪽 위 모서리','오른쪽 아래 모서리','왼쪽 아래 모서리','블록 3개가 나오는 칸의 왼쪽 위','블록 칸의 오른쪽 아래'];
-function startCal(){if(!src){msg('먼저 카메라를 켜거나 사진을 찍어 주세요.');return}
-  if(src.kind==='video'){frozen=document.createElement('canvas');frozen.width=cv.width;frozen.height=cv.height;frozen.getContext('2d').drawImage(vid,0,0,cv.width,cv.height)}
-  mode='cal';calPts=[];sol=null;hint();render();$('stage').scrollIntoView({behavior:'smooth',block:'center'})}
-function hint(){const h=$('hint');if(mode!=='cal'){h.style.display='none';return}
-  h.style.display='flex';$('hintT').textContent=`${calPts.length+1}/6 · ${CAL[calPts.length]}`}
-function endCal(okk){mode='idle';frozen=null;hint();
-  if(okk){S.cal[akey()]=calPts.slice();S.manual=true;save();syncSet();analyze(true)}else render()}
-cv.addEventListener('pointerdown',e=>{if(mode!=='cal')return;const b=cv.getBoundingClientRect();
-  calPts.push([(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]);if(calPts.length===6)endCal(true);else{hint();render()}});
-$('bUndo').onclick=()=>{calPts.pop();hint();render()};
-$('bStop').onclick=()=>endCal(false);
-
-/* ---- 그리기 ---- */
-function render(){if(!src)return;const W=cv.width,H=cv.height;
-  ctx.drawImage(mode==='cal'&&frozen?frozen:src.el,0,0,W,H);const lw=Math.max(2,W/420);
-  if(mode==='cal'){ctx.lineWidth=lw;ctx.strokeStyle='#ffc93c';ctx.fillStyle='#ffc93c';
-    const P=calPts.map(p=>[p[0]*W,p[1]*H]);ctx.beginPath();P.slice(0,4).forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));if(P.length>=4)ctx.closePath();ctx.stroke();
-    if(P.length===6){ctx.setLineDash([lw*3,lw*2]);ctx.strokeRect(P[4][0],P[4][1],P[5][0]-P[4][0],P[5][1]-P[4][1]);ctx.setLineDash([])}
-    P.forEach(p=>{ctx.beginPath();ctx.arc(p[0],p[1],lw*3,0,7);ctx.fill()});return}
-  if(!Hn)return;
-  const pt=(u,v)=>{const p=ap(Hn,u,v);return[p[0]*W,p[1]*H]};
-  const quad=(u0,v0,u1,v1)=>{ctx.beginPath();ctx.moveTo(...pt(u0,v0));ctx.lineTo(...pt(u1,v0));ctx.lineTo(...pt(u1,v1));ctx.lineTo(...pt(u0,v1));ctx.closePath()};
-  const label=(t,x,y,c,sz)=>{ctx.font=`900 ${sz}px "Black Han Sans",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=sz/5;ctx.strokeStyle='#0a0f24';ctx.strokeText(t,x,y);ctx.fillStyle=c;ctx.fillText(t,x,y)};
-  ctx.lineWidth=lw;ctx.strokeStyle='rgba(120,255,170,.85)';quad(0,0,1,1);ctx.stroke();
-  const N=curN,csz=Math.hypot(...pt(1/N,0).map((v,i)=>v-pt(0,0)[i]));
-  if(trayRes)for(const p of trayRes.pieces){const st=sol?sol.steps.findIndex(s=>s.slot===p.slot):-1,c=st>=0?COL[st]:'#ffffff';
-    ctx.lineWidth=lw;ctx.strokeStyle=c;quad(...p.box);ctx.stroke();if(st>=0){const q=pt((p.box[0]+p.box[2])/2,p.box[1]);label(String(st+1),q[0],q[1]-csz*.35,c,csz*.7)}}
-  if(!sol)return;
-  for(let k=sol.steps.length-1;k>=0;k--){const s=sol.steps[k],c=COL[k],main=focus<0?k===0:focus===k;
-    for(const[r,cc]of s.cells){quad(cc/N,r/N,(cc+1)/N,(r+1)/N);if(main){ctx.globalAlpha=.6;ctx.fillStyle=c;ctx.fill();ctx.globalAlpha=1}
-      ctx.lineWidth=main?lw*1.4:lw;ctx.strokeStyle=c;ctx.setLineDash(main?[]:[lw*2,lw*1.5]);ctx.stroke();ctx.setLineDash([])}
-    const cy=s.cells.reduce((a,x)=>a+x[0]+.5,0)/s.cells.length,cx=s.cells.reduce((a,x)=>a+x[1]+.5,0)/s.cells.length,q=pt(cx/N,cy/N);
-    label(String(k+1),q[0],q[1],main?'#fff':c,csz*(main?.85:.65))}}
+/* ---- 블록 고르기 ---- */
+function drawSlots(){$('slots').innerHTML=picks.map((p,k)=>{
+  const st=sol?sol.steps.findIndex(s=>s.slot===k):-1;
+  return`<button class="slot ${p?'has':''}" data-k="${k}" ${st>=0?`style="--sc:${COL[st]}"`:''} aria-label="${k+1}번째 블록 ${p?'(누르면 빼기)':'비어 있음'}">${st>=0?`<span class="badge">${st+1}</span>`:''}${p?shapeHTML(p,st>=0?COL[st]:''):'<span class="hint">아래에서 고르기</span>'}</button>`}).join('')}
+$('slots').addEventListener('click',e=>{const b=e.target.closest('.slot');if(!b)return;picks[+b.dataset.k]=null;sol=null;drawAll()});
+function addPick(c){const k=picks.indexOf(null);if(k<0){msg('이미 3개를 골랐어요. 칸을 눌러 하나 빼고 다시 고르세요.');return}picks[k]=c;sol=null;drawAll();
+  if(picks.every(Boolean))msg('3개 다 골랐어요. <b>계산</b>을 누르세요.')}
+function drawPal(){let h='';GROUPS.forEach(([name,list],gi)=>{h+=`<div class="grp">${name}</div><div class="pal">`+list.map((r,i)=>`<button data-g="${gi}" data-i="${i}" aria-label="${name} ${i+1}">${shapeHTML(toCells(r))}</button>`).join('')+'</div>'});$('pal').innerHTML=h}
+$('pal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;addPick(toCells(GROUPS[+b.dataset.g][1][+b.dataset.i]))});
+$('draw').innerHTML=Array.from({length:25},(_,i)=>`<button data-i="${i}" aria-label="그리기 ${(i/5|0)+1}-${i%5+1}"></button>`).join('');
+$('draw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;drawG[+b.dataset.i]^=1;b.classList.toggle('on')});
+$('bDrawAdd').onclick=()=>{const c=[];drawG.forEach((v,i)=>{if(v)c.push([i/5|0,i%5])});if(!c.length){msg('먼저 5×5 칸에 모양을 그려 주세요.');return}
+  const r0=Math.min(...c.map(x=>x[0])),c0=Math.min(...c.map(x=>x[1]));addPick(c.map(([r,cc])=>[r-r0,cc-c0]));drawG.fill(0);document.querySelectorAll('#draw button').forEach(b=>b.classList.remove('on'))};
 
 /* ---- 계산 ---- */
-function pieces(){const out=[];slots.forEach((g,s)=>{const cells=[];for(let i=0;i<25;i++)if(g[i])cells.push([i/5|0,i%5]);
-  if(!cells.length)return;const r0=Math.min(...cells.map(c=>c[0])),c0=Math.min(...cells.map(c=>c[1]));out.push({slot:s,cells:cells.map(([r,c])=>[r-r0,c-c0])})});return out}
-let wk=null,rid=0,pend=null;
+let wk=null,rid=0,pend=null;const SOLVER=makeSolver();
 function worker(){if(wk!==null)return wk;
   try{const code=`const S=(${makeSolver.toString()})();onmessage=e=>{const d=e.data;postMessage({id:d.id,res:S.solve(d.board,d.N,d.pieces,d.strategy)})}`;
     wk=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
-    wk.onmessage=e=>{if(e.data.id===rid)show(e.data.res)};
-    wk.onerror=()=>{wk=false;if(pend)show(SOLVER.solve(...pend))}}catch(e){wk=false}return wk}
-function solveNow(){const ps=pieces();
-  if(!ps.length){sol=null;$('sum').textContent='아래쪽 블록 3개가 안 보여요. 블록이 화면에 다 나오게 해 주세요.';$('steps').innerHTML='';render();return}
-  rid++;pend=[Array.from(board),curN,ps,S.strategy];$('sum').textContent='계산 중…';
-  const w=worker();if(w)w.postMessage({id:rid,board:pend[0],N:curN,pieces:ps,strategy:S.strategy});else setTimeout(()=>show(SOLVER.solve(...pend)),10)}
-function show(res){pend=null;sol=res.steps.length?res:null;focus=-1;const N=curN;
-  if(!res.steps.length){$('sum').innerHTML='<span class="clr">어느 블록도 들어갈 자리가 없어요.</span> 인식 결과가 맞는지 확인해 보세요.';$('steps').innerHTML='';render();return}
-  $('sum').innerHTML=(res.ok?`${res.total}개 모두 놓을 수 있어요.`:`<span class="clr">${res.total}개 중 ${res.placed}개만 들어가요.</span>`)+(res.cleared?` 이번 턴에 <span class="clr">${res.cleared}줄</span> 지워요.`:' 이번 턴엔 줄이 안 지워져요.');
-  $('steps').innerHTML=res.steps.map((s,k)=>{const P=new Set(s.cells.map(([r,c])=>r*N+c)),X=new Set();
-    s.rows.forEach(r=>{for(let c=0;c<N;c++)X.add(r*N+c)});s.cols.forEach(c=>{for(let r=0;r<N;r++)X.add(r*N+c)});
-    const L=s.rows.length+s.cols.length,top=Math.min(...s.cells.map(c=>c[0])),left=Math.min(...s.cells.map(c=>c[1]));
-    let g='';for(let i=0;i<N*N;i++)g+=`<i class="${P.has(i)?'p':s.before[i]?'f':''}${X.has(i)?' x':''}"></i>`;
-    return`<button class="st" data-k="${k}" style="--sc:${COL[k]}"><span class="num">${k+1}</span><p><b>${SLOT[s.slot]} 블록</b> → 위에서 ${top+1}줄, 왼쪽에서 ${left+1}칸${L?` · <span class="clr">${L}줄 지움</span>`:''}</p><div class="mini"><div class="g" style="--n:${N}">${g}</div></div></button>`}).join('');
-  render()}
-$('steps').addEventListener('click',e=>{const b=e.target.closest('.st');if(!b)return;const k=+b.dataset.k;focus=focus===k?-1:k;
-  document.querySelectorAll('.st').forEach(x=>x.classList.toggle('on',+x.dataset.k===focus));render()});
-
-/* ---- 수동 편집 ---- */
-function drawEditors(){const N=curN,bed=$('bed');bed.style.setProperty('--n',N);
-  bed.innerHTML=Array.from(board,(v,i)=>`<button data-i="${i}" class="${v?'on':''}" aria-label="${(i/N|0)+1}줄 ${i%N+1}칸"></button>`).join('');
-  $('pes').innerHTML=slots.map((g,s)=>`<div class="pe"><span>${SLOT[s]}</span><div data-s="${s}">${Array.from(g,(v,i)=>`<button data-i="${i}" class="${v?'on':''}" aria-label="${SLOT[s]} ${(i/5|0)+1}-${i%5+1}"></button>`).join('')}</div></div>`).join('')}
-let deb=0;const later=()=>{clearTimeout(deb);deb=setTimeout(solveNow,350)};
-$('bed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
-  if(pickRef){pickRef=false;$('bed').classList.remove('pick');if(cols){S.ref=cols[i];save();analyze(false);msg('빈칸 색을 저장했어요.')}else msg('먼저 화면을 분석해야 빈칸 색을 잡을 수 있어요.');return}
-  board[i]^=1;b.classList.toggle('on');later()});
-$('pes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=+b.parentNode.dataset.s,i=+b.dataset.i;slots[s][i]^=1;b.classList.toggle('on');later()});
-$('bRe').onclick=solveNow;
-$('bClr').onclick=()=>{slots=[0,1,2].map(()=>new Uint8Array(25));drawEditors();solveNow()};
-$('bRef').onclick=()=>{pickRef=true;$('bed').classList.add('pick');msg('아래 보드에서 확실히 빈칸인 칸 하나를 누르세요.')};
-$('bRefAuto').onclick=()=>{S.ref=null;save();msg('빈칸 색을 자동으로 찾아요.');if(src)analyze(false)};
+    wk.onmessage=e=>{if(e.data.id===rid)show(e.data.res)};wk.onerror=()=>{wk=false;if(pend)show(SOLVER.solve(...pend))}}catch(e){wk=false}return wk}
+let pmap=[];
+$('bCalc').onclick=()=>{const ps=[];pmap=[];picks.forEach((p,k)=>{if(p){pmap[k]=ps.length;ps.push({slot:k,cells:p})}});
+  if(!ps.length){msg('먼저 아래에서 이번에 나온 블록을 골라 주세요.');return}
+  rid++;pend=[Array.from(board),S.N,ps,S.strategy];msg('계산 중…');
+  const w=worker();if(w)w.postMessage({id:rid,board:pend[0],N:S.N,pieces:ps,strategy:S.strategy});else setTimeout(()=>show(SOLVER.solve(...pend)),10)};
+function show(res){pend=null;if(!res.steps.length){sol=null;drawAll();msg('<span class="clr">고른 블록이 하나도 안 들어가요.</span> 보드나 블록을 다시 확인해 보세요.');return}
+  sol=res;sol.map=pmap;view=0;drawAll();
+  msg((res.ok?`${res.total}개 모두 놓을 수 있어요.`:`<span class="clr">${res.total}개 중 ${res.placed}개만 들어가요.</span>`)+(res.cleared?` 이번 턴에 <b class="clr">${res.cleared}줄</b> 지워요.`:' 이번 턴엔 줄이 안 지워져요.')+' ①부터 차례로 놓으세요.')}
+function drawRes(){const tabs=$('tabs'),res=$('res');
+  if(!sol){tabs.hidden=true;res.innerHTML='';$('bNext').hidden=true;$('bCalc').hidden=false;return}
+  tabs.hidden=false;$('bNext').hidden=false;$('bCalc').hidden=true;
+  tabs.innerHTML=sol.steps.map((s,k)=>`<button data-k="${k}" class="${k===view?'on':''}" style="--sc:${COL[k]}">${k+1}번째</button>`).join('');
+  res.innerHTML=sol.steps.map((s,k)=>{const top=Math.min(...s.cells.map(c=>c[0])),left=Math.min(...s.cells.map(c=>c[1])),L=s.rows.length+s.cols.length;
+    return`<div class="st" style="--sc:${COL[k]}"><span class="n">${k+1}</span>${shapeHTML(picks[s.slot],COL[k])}<p>위에서 ${top+1}줄, 왼쪽에서 ${left+1}칸${L?` · <span class="clr">${L}줄 지움</span>`:''}</p></div>`}).join('')}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=+b.dataset.k;drawBoard();drawRes()});
+$('bNext').onclick=()=>{S.hist.push(Array.from(board));board=Uint8Array.from(sol.final);sol=null;picks=[null,null,null];save();drawAll();
+  msg('보드를 갱신했어요. 새로 나온 블록 3개를 고르세요.')};
+$('bUndo').onclick=()=>{if(sol){sol=null;drawAll();msg('계산 결과를 지웠어요.');return}
+  const h=S.hist.pop();if(!h){msg('되돌릴 게 없어요.');return}board=Uint8Array.from(h.length===S.N*S.N?h:board);save();drawAll();msg('한 단계 되돌렸어요.')};
+$('bClear').onclick=()=>{S.hist.push(Array.from(board));board=new Uint8Array(S.N*S.N);sol=null;save();drawAll();msg('보드를 비웠어요. 처음 깔린 장애물 칸을 눌러 표시하세요.')};
 
 /* ---- 설정 ---- */
-function syncSet(){$('sN').value=S.N;$('rThr').value=S.thr;$('rTthr').value=S.tthr;$('rSc').value=S.scale;
-  $('vThr').textContent=`(${S.thr}, 낮을수록 민감)`;$('vTthr').textContent=`(${S.tthr})`;$('vSc').textContent=S.scale?`(${S.scale}%)`:'(자동)';
-  $('bAutoLoc').hidden=!S.manual;
-  document.querySelectorAll('#sStr button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.strategy))}
-$('sN').onchange=e=>{S.N=+e.target.value;S.hint=0;save();setN(S.N||8);lock=null;sol=null;drawEditors();syncSet();if(src)analyze(true);else render()};
-const reDet=()=>{if(src)analyze(false)};
-$('rThr').oninput=e=>{S.thr=+e.target.value;save();syncSet()};$('rThr').onchange=reDet;
-$('rTthr').oninput=e=>{S.tthr=+e.target.value;save();syncSet()};$('rTthr').onchange=reDet;
-$('rSc').oninput=e=>{S.scale=+e.target.value;S.hint=0;save();syncSet()};$('rSc').onchange=reDet;
-$('sStr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.strategy=b.dataset.v;save();syncSet();solveNow()});
-$('bCal').onclick=startCal;
-$('bAutoLoc').onclick=()=>{S.manual=false;S.cal={};save();syncSet();lock=null;msg('자동 인식으로 돌아왔어요.');if(src)analyze(true)};
+function syncSet(){$('sN').value=S.N;document.querySelectorAll('#sStr button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.strategy))}
+$('sN').onchange=e=>{S.N=+e.target.value;board=new Uint8Array(S.N*S.N);S.hist=[];sol=null;save();drawAll()};
+$('sStr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.strategy=b.dataset.v;save();syncSet();if(sol)$('bCalc').onclick()});
 
-/* ---- 버튼 ---- */
-$('bCam').onclick=startCam;
-$('fShot').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
-$('fPick').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
-$('bGo').onclick=()=>{msg('보드를 찾는 중…');setTimeout(()=>analyze(true),30)};
-
-/* ---- 예시 화면 (게임을 흉내 낸 그림, 실제 게임 화면 아님) ---- */
-$('bDemo').onclick=()=>{const sw=900,sh=1600,scr=document.createElement('canvas');scr.width=sw;scr.height=sh;const g=scr.getContext('2d');
-  g.fillStyle='#22336e';g.fillRect(0,0,sw,sh);g.fillStyle='#fff';g.font='bold 70px sans-serif';g.textAlign='center';g.fillText('4,820',sw/2,200);
-  const bx=90,by=300,cs=90,N=8;
-  const lay=['........','..##....','..##..##','........','#......#','##....##','###..###','########'],pal=['#ff6b6b','#ffd166','#4cc9f0','#80ed99','#b388ff'];
-  const blk=(x,y,s,c)=>{g.fillStyle=c;g.fillRect(x+2,y+2,s-4,s-4);g.fillStyle='rgba(255,255,255,.25)';g.fillRect(x+2,y+2,s-4,s*.18)};
-  g.fillStyle='#16224a';g.fillRect(bx-10,by-10,cs*N+20,cs*N+20);
-  for(let r=0;r<N;r++)for(let c=0;c<N;c++){const x=bx+c*cs,y=by+r*cs;if(lay[r][c]==='#')blk(x,y,cs,r>5?'#8d99ae':pal[(r+c)%5]);else{g.fillStyle='#1b2a5c';g.fillRect(x+2,y+2,cs-4,cs-4)}}
-  const T=[[[0,0],[1,0],[2,0],[2,1]],[[0,0],[0,1],[0,2]],[[0,0],[0,1],[1,0],[1,1]]],ts=45;
-  T.forEach((p,i)=>{const h=Math.max(...p.map(q=>q[0]))+1,w=Math.max(...p.map(q=>q[1]))+1,ox=sw/6*(2*i+1)-w*ts/2,oy=1240-h*ts/2;p.forEach(([r,c])=>blk(ox+c*ts,oy+r*ts,ts,pal[i+1]))});
-  const big=document.createElement('canvas');big.width=1280;big.height=960;const G=big.getContext('2d');G.fillStyle='#3a3430';G.fillRect(0,0,1280,960);
-  const ang=-.06,k=.55,tx=400,ty=40;
-  G.setTransform(k*Math.cos(ang),k*Math.sin(ang),-k*Math.sin(ang),k*Math.cos(ang),tx,ty);G.fillStyle='#000';G.fillRect(-20,-20,sw+40,sh+40);G.drawImage(scr,0,0);G.setTransform(1,0,0,1,0,0);
-  stopCam();setSrc({kind:'image',el:big,W:1280,H:960});msg('보드를 찾는 중…');
-  setTimeout(()=>{analyze(true);$('msg').textContent+=' (예시 화면은 직접 그린 그림이에요.)'},30)};
-
-syncSet();drawEditors();
+function drawAll(){drawBoard();drawSlots();drawRes();syncSet()}
+drawPal();drawAll();
+msg(board.some(v=>v)?'저장된 보드를 불러왔어요. 블록 3개를 고르고 계산을 누르세요.':'처음 깔린 장애물 칸을 눌러 표시하세요. 다 했으면 아래에서 블록 3개를 고르세요.');
 }
 </script>
 </body>
